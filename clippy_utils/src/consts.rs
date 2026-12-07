@@ -21,7 +21,6 @@ use rustc_lexer::{FrontmatterAllowed, tokenize};
 use rustc_lint::LateContext;
 use rustc_middle::mir::interpret::{Scalar, alloc_range};
 use rustc_middle::mir::{self, ConstValue};
-use rustc_middle::ty::consts::ConstExt as _;
 use rustc_middle::ty::{self, FloatTy, IntTy, ScalarInt, Ty, TyCtxt, TypeckResults, UintTy};
 use rustc_span::{Symbol, SyntaxContext, bug, span_bug};
 use std::cell::Cell;
@@ -32,7 +31,7 @@ use std::iter;
 /// A `LitKind`-like enum to fold constant `Expr`s into.
 #[derive(Debug, Clone)]
 pub enum Constant {
-    /// A constant representing an [algebraic data type](https://rustc-dev-guide.rust-lang.org/ty-module/generic-arguments.html#adts-and-generic-arguments)  
+    /// A constant representing an [algebraic data type](https://rustc-dev-guide.rust-lang.org/ty-module/generic-arguments.html#adts-and-generic-arguments)
     Adt(ConstValue),
     /// A `String` (e.g., "abc").
     Str(String),
@@ -434,6 +433,13 @@ impl Constant {
             _ => false,
         }
     }
+
+    pub fn to_int(&self, tcx: TyCtxt<'_>, ty: IntTy) -> Option<i128> {
+        match *self {
+            Self::Int(x) => Some(sext(tcx, x, ty)),
+            _ => None,
+        }
+    }
 }
 
 /// Parses a `LitKind` to a `Constant`.
@@ -593,6 +599,15 @@ impl<'tcx> ConstEvalCtxt<'tcx> {
     /// Attempts to evaluate the expression.
     pub fn eval(&self, e: &Expr<'_>) -> Option<Constant> {
         self.expr(e)
+    }
+
+    /// Attempts to evaluate the expression and optionally dereference the result.
+    pub fn eval_deref(&self, e: &Expr<'_>, deref: bool) -> Option<Constant> {
+        match (self.eval(e), deref) {
+            (Some(c), false) => Some(c),
+            (Some(Constant::Ref(c)), true) => Some(*c),
+            _ => None,
+        }
     }
 
     /// Attempts to evaluate the expression without accessing other items.

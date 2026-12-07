@@ -16,10 +16,11 @@
 )]
 #![expect(clippy::missing_panics_doc)]
 
-extern crate rustc_arena;
-extern crate rustc_data_structures;
 #[expect(unused_extern_crates, reason = "required to link to rustc crates")]
 extern crate rustc_driver;
+
+extern crate rustc_arena;
+extern crate rustc_data_structures;
 extern crate rustc_lexer;
 extern crate termize;
 
@@ -29,6 +30,7 @@ pub mod fmt;
 pub mod lint;
 pub mod new_lint;
 pub mod release;
+pub mod remark;
 pub mod serve;
 pub mod setup;
 pub mod sync;

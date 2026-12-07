@@ -151,7 +151,6 @@ impl TestContext {
     }
 
     fn base_config(&self, test_dir: &str, mandatory_annotations: bool) -> Config {
-        let target_dir = PathBuf::from(var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into()));
         let mut config = Config {
             output_conflict_handling: error_on_output_conflict,
             // Pre-fill filters with TESTNAME; will be later extended with `self.args`.
@@ -170,7 +169,7 @@ impl TestContext {
             } else {
                 "cargo uibless".into()
             }),
-            out_dir: target_dir.join("ui_test"),
+            out_dir: Path::new(env!("CARGO_TARGET_TMPDIR")).join("clippy_ui_test"),
             ..Config::rustc(Path::new("tests").join(test_dir))
         };
         let defaults = config.comment_defaults.base();
@@ -236,6 +235,9 @@ impl TestContext {
                 // FIXME(#160895): While the new solver is enabled by default on nightly,
                 // we don't want to use it in our tests for now.
                 "-Znext-solver=coherence",
+                // Run tests with the sequential frontend, for now, because the parallel frontend can
+                // produce non-deterministic order of diagnostics
+                "-Zthreads=1",
                 "-Dwarnings",
             ]
             .map(OsString::from),
@@ -489,6 +491,7 @@ fn ui_cargo_toml_metadata() {
 struct Renderer<'a> {
     count: usize,
     lints: &'a Vec<LintMetadata>,
+    git_ref: String,
 }
 
 impl Renderer<'_> {
@@ -570,6 +573,10 @@ impl DiagnosticCollector {
                 Renderer {
                     count: LINTS.len(),
                     lints: &metadata,
+                    git_ref: env::var("TAG_NAME").unwrap_or_else(|_| match env::var("BETA").as_deref() {
+                        Ok("true") => "beta".to_string(),
+                        _ => "HEAD".to_string(),
+                    }),
                 }
                 .render()
                 .unwrap(),
@@ -686,11 +693,21 @@ impl LintMetadata {
         }
     }
 
-    fn applicability_str(&self) -> &str {
+    fn applicability_id(&self) -> &str {
         match self.applicability {
             Applicability::MachineApplicable => "MachineApplicable",
             Applicability::HasPlaceholders => "HasPlaceholders",
             Applicability::MaybeIncorrect => "MaybeIncorrect",
+            Applicability::Unspecified => "Unspecified",
+            _ => panic!("needs to update this code"),
+        }
+    }
+
+    fn applicability_str(&self) -> &str {
+        match self.applicability {
+            Applicability::MachineApplicable => "Machine applicable",
+            Applicability::HasPlaceholders => "Suggestion contains placeholders",
+            Applicability::MaybeIncorrect => "May be incorrect",
             Applicability::Unspecified => "Unspecified",
             _ => panic!("needs to update this code"),
         }
